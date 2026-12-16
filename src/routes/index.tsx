@@ -6,13 +6,14 @@ import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
   Search, Settings, RefreshCw, Satellite, Map as MapIcon, Loader2, AlertCircle, ChevronDown, X, Eye, EyeOff, RotateCcw, BarChart3, PanelLeftClose, PanelLeftOpen, MapPin,
-  Crosshair,
+  Crosshair, CalendarDays,
 } from "lucide-react";
 import { DEFAULT_SHEET, downloadGeoJSON, isBoundaryLayer, parseSheetUrl, rowsFromCSV, type MapRow } from "@/lib/gis";
 import { resolveLayerColor } from "@/lib/layer-colors";
 import { regionalView, regionOptions, mergeRegionBounds, formatSummaryNumber, regionBars, type RegionFilter } from "@/lib/region-filter";
 import { FERTILIZERS, fertilizerGroups, isFertilizerLayer, primaryFertilizerPies } from "@/lib/fertilizer";
 import { tierColors, tierFields, type TierSetting } from "@/lib/tiers";
+import { buildHarvestPins, HARVEST_MONTHS, HARVEST_SHEET_GID, HARVEST_SHEET_ID, parseHarvestCSV } from "@/lib/harvest-calendar";
 import { SummaryDrawer } from "@/components/SummaryDrawer";
 import { RegionControls } from "@/components/RegionControls";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,8 @@ function Index() {
   const [region, setRegion] = useState<RegionFilter>({ kecamatan: "", desa: "" });
   const [regionZoomRequest, setRegionZoomRequest] = useState(0);
   const [chartOpen, setChartOpen] = useState(false);
+  const [harvestEnabled, setHarvestEnabled] = useState(false);
+  const [harvestMonth, setHarvestMonth] = useState(1);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -96,7 +99,31 @@ function Index() {
     refetchInterval: 60_000,
   });
 
+  const harvest = useQuery({
+    queryKey: ["harvest-calendar", HARVEST_SHEET_ID, HARVEST_SHEET_GID],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/sheet?id=${HARVEST_SHEET_ID}&gid=${HARVEST_SHEET_GID}`);
+      if (!res.ok) throw new Error(await res.text());
+      return parseHarvestCSV(await res.text());
+    },
+    refetchInterval: 60_000,
+  });
+
   const rows = sheet.data ?? [];
+  const boundaryRow = rows.find((row) => isBoundaryLayer(row.nama));
+  const harvestBoundary = useQuery({
+    queryKey: ["harvest-boundary", boundaryRow?.link ?? ""],
+    enabled: harvestEnabled && !!boundaryRow?.link,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      if (!boundaryRow) throw new Error("Peta Batas Administrasi tidak ditemukan di daftar peta.");
+      return downloadGeoJSON(boundaryRow.link, () => undefined);
+    },
+  });
+  const harvestPins = useMemo(
+    () => buildHarvestPins(harvest.data ?? [], harvestMonth, harvestBoundary.data),
+    [harvest.data, harvestMonth, harvestBoundary.data],
+  );
   const katOf = useMemo(() => {
     const m = new Map(rows.map((r) => [r.id, r.kategori || "Lainnya"]));
     return (id: string) => m.get(id) ?? "Lainnya";
@@ -217,6 +244,8 @@ function Index() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const loadingCount = Object.values(active).filter((a) => a.status === "loading").length;
 
+  useEffect(() => { setHarvestMonth(new Date().getMonth() + 1); }, []);
+
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
@@ -264,6 +293,23 @@ function Index() {
           {sheet.isLoading && <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Membaca Google Sheets…</div>}
           {sheet.error && <div className="m-2 flex gap-2 rounded-lg bg-destructive/10 p-3 text-xs text-destructive"><AlertCircle className="h-4 w-4 shrink-0" />{(sheet.error as Error).message}</div>}
           {!sheet.isLoading && !sheet.error && groups.length === 0 && <p className="p-4 text-sm text-muted-foreground">Tidak ada peta ditemukan.</p>}
+          <section aria-label="HORTIKULTURA" className="mb-2 rounded-md border border-border bg-card px-2 py-1.5 shadow-sm">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Hortikultura</div>
+                <div className="truncate text-[13px] font-medium">Kalender Panen Buah</div>
+              </div>
+              <button type="button" aria-label="Muat ulang data panen buah" title="Muat ulang data" onClick={() => harvest.refetch()} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-primary">
+                <RefreshCw className={`h-3.5 w-3.5 ${harvest.isFetching ? "animate-spin" : ""}`} />
+              </button>
+              <Switch checked={harvestEnabled} onCheckedChange={setHarvestEnabled} aria-label="Tampilkan Kalender Panen Buah" />
+            </div>
+            {harvestEnabled && harvest.isLoading && <div role="status" className="mt-1 flex items-center gap-1.5 pl-6 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Membaca tab PANEN_BUAH…</div>}
+            {harvestEnabled && harvest.error && <div role="alert" className="mt-1 pl-6 text-[11px] text-destructive">Tab PANEN_BUAH tidak dapat dibaca. Pastikan Google Sheet dapat dibuka dengan tautan.</div>}
+            {harvestEnabled && harvestBoundary.isLoading && <div role="status" className="mt-1 pl-6 text-[11px] text-muted-foreground">Menyiapkan titik kecamatan…</div>}
+            {harvestEnabled && harvestBoundary.error && <div role="alert" className="mt-1 pl-6 text-[11px] text-destructive">Peta batas administrasi tidak dapat dibaca untuk menentukan lokasi penanda.</div>}
+          </section>
           <DndContext sensors={sensors} collisionDetection={sameKindCollision} onDragEnd={onDragEnd}>
           <SortableContext items={groups.map(([kat]) => `kat:${kat}`)} strategy={verticalListSortingStrategy}>
           {groups.map(([kat, items]) => {
@@ -411,7 +457,7 @@ function Index() {
       <main className="relative min-w-0 flex-1">
         <ClientOnly fallback={<div className="grid h-full place-items-center bg-muted"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
           <Suspense fallback={<div className="grid h-full place-items-center bg-muted"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
-            <GisMap layers={mapLayers} focus={focus} regionZoomRequest={regionZoomRequest} satellite={satellite} regionKey={`${effectiveRegion.kecamatan}|${effectiveRegion.desa}`} regionBounds={regionBounds} pies={mapPies} filter={effectiveRegion} onDistrictPick={(kecamatan) => changeRegion({ kecamatan, desa: "" })} pin={pin} onPinClear={clearSearch} />
+            <GisMap layers={mapLayers} focus={focus} regionZoomRequest={regionZoomRequest} satellite={satellite} regionKey={`${effectiveRegion.kecamatan}|${effectiveRegion.desa}`} regionBounds={regionBounds} pies={mapPies} harvestPins={harvestEnabled ? harvestPins : []} filter={effectiveRegion} onDistrictPick={(kecamatan) => changeRegion({ kecamatan, desa: "" })} pin={pin} onPinClear={clearSearch} />
           </Suspense>
         </ClientOnly>
 
@@ -435,6 +481,20 @@ function Index() {
         </div>
         <RegionControls filter={effectiveRegion} options={regionChoices} onChange={changeRegion} />
         </div>
+
+        {harvestEnabled && (
+          <div className="absolute left-3 right-12 top-[4.5rem] z-10 flex max-w-[calc(100%-3.75rem)] items-center gap-2 rounded-lg border border-border bg-card/95 px-2 py-1.5 shadow-md backdrop-blur-sm">
+            <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-foreground"><CalendarDays className="h-3.5 w-3.5 text-primary" />Panen</span>
+            <div role="group" aria-label="Pilih bulan panen" className="flex min-w-0 gap-1 overflow-x-auto">
+              {HARVEST_MONTHS.map((month, index) => {
+                const monthNumber = index + 1;
+                const activeMonth = harvestMonth === monthNumber;
+                return <button key={month} type="button" aria-label={month} aria-pressed={activeMonth} title={month} onClick={() => setHarvestMonth(monthNumber)} className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-medium transition-colors ${activeMonth ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>{month.slice(0, 3)}</button>;
+              })}
+            </div>
+            <span className="hidden shrink-0 border-l border-border pl-2 text-[10px] text-muted-foreground sm:inline">{harvestBoundary.isLoading ? "Memuat titik…" : `${harvestPins.length} kecamatan`}</span>
+          </div>
+        )}
 
         <Button variant="outline" size="icon" aria-label="Buka grafik rangkuman" title="Grafik rangkuman" onClick={() => setChartOpen(true)}
           className="absolute right-2.5 top-[150px] h-[29px] w-[29px] rounded-md bg-card shadow-md"><BarChart3 className="h-4 w-4" /></Button>

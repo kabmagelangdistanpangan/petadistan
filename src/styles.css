@@ -160,3 +160,17 @@
 
 .gis-pie { border-radius: 9999px; border: 2px solid var(--card); box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); cursor: pointer; padding: 0; }
 .gis-pie:hover { filter: brightness(1.1); box-shadow: 0 0 0 3px var(--ring); }
+
+.gis-harvest-marker { display: flex; align-items: center; gap: 1px; min-height: 31px; border: 1px solid var(--border); border-radius: 9999px; background: var(--card); padding: 3px 5px; box-shadow: 0 2px 7px rgb(0 0 0 / 0.32); cursor: pointer; }
+.gis-harvest-marker:hover { z-index: 1; box-shadow: 0 0 0 3px var(--ring), 0 2px 7px rgb(0 0 0 / 0.32); }
+.gis-harvest-fruit { position: relative; display: grid; width: 24px; height: 24px; place-items: center; border-radius: 9999px; background: var(--background); }
+.gis-harvest-fruit svg, .gis-harvest-popup-icon svg { display: block; width: 21px; height: 21px; }
+.gis-harvest-peak { position: absolute; top: -4px; right: -3px; display: grid; width: 13px; height: 13px; place-items: center; border: 1px solid var(--card); border-radius: 9999px; background: #eab308; color: #422006; font-size: 9px; line-height: 1; }
+.gis-harvest-more { display: grid; min-width: 20px; height: 20px; place-items: center; border-radius: 9999px; background: var(--primary); padding: 0 4px; color: var(--primary-foreground); font-size: 10px; font-weight: 700; }
+.gis-harvest-list { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+.gis-harvest-row { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: start; gap: 8px; border-top: 1px solid var(--border); padding-top: 7px; }
+.gis-harvest-popup-icon { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 9999px; background: var(--muted); }
+.gis-harvest-copy { min-width: 0; }
+.gis-harvest-title { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
+.gis-harvest-detail { margin-top: 2px; color: var(--muted-foreground); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+.gis-harvest-peak-label { display: inline-flex; align-items: center; border-radius: 9999px; background: #fef3c7; padding: 1px 5px; color: #92400e; font-size: 9px; font-weight: 600; }

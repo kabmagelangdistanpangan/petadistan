@@ -10,6 +10,7 @@ import { syncMapStack } from "@/lib/layer-order";
 import { layerPaintColors } from "@/lib/layer-colors";
 import { tierExpression } from "@/lib/tiers";
 import { FERTILIZERS, formatKg, pieGradient, pieDiameter, pieClickDistrict, type PieGroup } from "@/lib/fertilizer";
+import { HARVEST_MONTHS, fruitIconSvg, monthRangeLabel, type HarvestPin } from "@/lib/harvest-calendar";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -20,14 +21,15 @@ const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
 export default function GisMap({
-   layers, focus, regionZoomRequest, satellite, regionKey, regionBounds, pies = [], filter, onDistrictPick, pin = null, onPinClear,
-}: { pin?: [number, number] | null; onPinClear?: () => void; layers: MapLayer[]; focus: { id: string; n: number } | null; regionZoomRequest: number; satellite: false | "google" | "esri"; regionKey: string; regionBounds: [number, number, number, number] | null; pies?: MapPies; filter: RegionFilter; onDistrictPick: (name: string) => void }) {
+   layers, focus, regionZoomRequest, satellite, regionKey, regionBounds, pies = [], harvestPins = [], filter, onDistrictPick, pin = null, onPinClear,
+}: { pin?: [number, number] | null; onPinClear?: () => void; layers: MapLayer[]; focus: { id: string; n: number } | null; regionZoomRequest: number; satellite: false | "google" | "esri"; regionKey: string; regionBounds: [number, number, number, number] | null; pies?: MapPies; harvestPins?: HarvestPin[]; filter: RegionFilter; onDistrictPick: (name: string) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const readyRef = useRef(false);
   const added = useRef(new Set<string>());
   const sourceData = useRef(new Map<string, any>());
   const markers = useRef<maplibregl.Marker[]>([]);
+  const harvestMarkers = useRef<maplibregl.Marker[]>([]);
   const piePopup = useRef<maplibregl.Popup | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [locationError, setLocationError] = useState(false);
@@ -80,6 +82,35 @@ export default function GisMap({
     }
     return () => { markers.current.forEach((m) => m.remove()); markers.current = []; };
   }, [pies, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    harvestMarkers.current.forEach((marker) => marker.remove());
+    harvestMarkers.current = [];
+    for (const pin of harvestPins) {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "gis-harvest-marker";
+      const visibleRecords = pin.records.slice(0, 3);
+      node.innerHTML = `${visibleRecords.map((record) => `<span class="gis-harvest-fruit" title="${esc(record.commodity)}">${fruitIconSvg(record.commodity)}${record.peakMonth === pin.month ? '<b class="gis-harvest-peak">★</b>' : ""}</span>`).join("")}${pin.records.length > 3 ? `<span class="gis-harvest-more">+${pin.records.length - 3}</span>` : ""}`;
+      node.title = `Panen ${pin.district}: ${pin.records.map((record) => record.commodity).join(", ")}`;
+      node.setAttribute("aria-label", node.title);
+      node.addEventListener("click", (event) => event.stopPropagation());
+
+      const details = pin.records.map((record) => {
+        const peak = record.peakMonth === pin.month ? '<span class="gis-harvest-peak-label">★ Puncak panen</span>' : "";
+        const villages = record.villages ? `<div class="gis-harvest-detail"><b>Desa sentra:</b> ${esc(record.villages)}</div>` : "";
+        const notes = record.notes ? `<div class="gis-harvest-detail">${esc(record.notes)}</div>` : "";
+        const peakMonth = record.peakMonth ? ` · puncak ${esc(HARVEST_MONTHS[record.peakMonth - 1] ?? "")}` : "";
+        return `<div class="gis-harvest-row"><span class="gis-harvest-popup-icon">${fruitIconSvg(record.commodity)}</span><div class="gis-harvest-copy"><div class="gis-harvest-title">${esc(record.commodity)} ${peak}</div><div class="gis-harvest-detail">Musim: ${esc(monthRangeLabel(record.startMonth, record.endMonth))}${peakMonth}</div>${villages}${notes}</div></div>`;
+      }).join("");
+      const popup = new maplibregl.Popup({ offset: 18, maxWidth: "360px", className: "gis-popup" })
+        .setHTML(`<div class="gis-pop"><div class="gis-pop-head">Panen Kecamatan ${esc(pin.district)}</div><p>Komoditas yang sedang panen · ${esc(HARVEST_MONTHS[pin.month - 1] ?? "")}</p><div class="gis-harvest-list">${details}</div></div>`);
+      harvestMarkers.current.push(new maplibregl.Marker({ element: node, anchor: "center" }).setLngLat(pin.center).setPopup(popup).addTo(map));
+    }
+    return () => { harvestMarkers.current.forEach((marker) => marker.remove()); harvestMarkers.current = []; };
+  }, [harvestPins, mapReady]);
 
 
   const sync = () => {
@@ -239,7 +270,7 @@ export default function GisMap({
       sync();
     });
     map.on("click", (e) => {
-      if ((e.originalEvent.target as HTMLElement | null)?.closest?.(".gis-pie")) return;
+      if ((e.originalEvent.target as HTMLElement | null)?.closest?.(".gis-pie, .gis-harvest-marker")) return;
       const ids = [...added.current].flatMap((id) => [`lyr-${id}-pt`, `lyr-${id}-line`, `lyr-${id}-fill`]);
       const f = map.queryRenderedFeatures(e.point, { layers: ids })[0];
       if (!f) return;
