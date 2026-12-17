@@ -96,7 +96,6 @@ export default function GisMap({
       node.innerHTML = `${visibleRecords.map((record) => `<span class="gis-harvest-fruit" title="${esc(record.commodity)}">${fruitIconSvg(record.commodity)}${record.peakMonth === pin.month ? '<b class="gis-harvest-peak">★</b>' : ""}</span>`).join("")}${pin.records.length > 3 ? `<span class="gis-harvest-more">+${pin.records.length - 3}</span>` : ""}`;
       node.title = `Panen ${pin.district}: ${pin.records.map((record) => record.commodity).join(", ")}`;
       node.setAttribute("aria-label", node.title);
-      node.addEventListener("click", (event) => event.stopPropagation());
 
       const details = pin.records.map((record) => {
         const peak = record.peakMonth === pin.month ? '<span class="gis-harvest-peak-label">★ Puncak panen</span>' : "";
