@@ -16,3 +16,4 @@
 - [x] Collapsible sidebar for phones (default open) and GPS on/off toggle.
 - [x] Keep map camera fixed when layers are toggled; retain zooming for explicit focus and region changes.
 - [x] Add PANEN_BUAH month calendar with independently switchable fruit markers per Kecamatan, peak-harvest badges, and village/detail popups.
+- [x] Add a standalone ALSINTAN sheet layer with valid-coordinate markers and popups for year, assistance type, village, district, and farmer group.

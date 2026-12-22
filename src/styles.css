@@ -174,3 +174,8 @@
 .gis-harvest-title { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
 .gis-harvest-detail { margin-top: 2px; color: var(--muted-foreground); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
 .gis-harvest-peak-label { display: inline-flex; align-items: center; border-radius: 9999px; background: #fef3c7; padding: 1px 5px; color: #92400e; font-size: 9px; font-weight: 600; }
+
+.gis-alsintan-marker { display: grid; width: 34px; height: 34px; place-items: center; border: 2px solid white; border-radius: 9999px; background: #166534; box-shadow: 0 2px 7px rgb(0 0 0 / 0.38); cursor: pointer; }
+.gis-alsintan-marker:hover { transform: scale(1.08); box-shadow: 0 0 0 3px var(--ring), 0 2px 7px rgb(0 0 0 / 0.38); }
+.gis-alsintan-marker svg { width: 23px; height: 23px; fill: none; stroke: white; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gis-alsintan-marker + .maplibregl-popup .gis-pop-head span { background: #166534; }

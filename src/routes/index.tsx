@@ -14,6 +14,7 @@ import { regionalView, regionOptions, mergeRegionBounds, formatSummaryNumber, re
 import { FERTILIZERS, fertilizerGroups, isFertilizerLayer, primaryFertilizerPies } from "@/lib/fertilizer";
 import { tierColors, tierFields, type TierSetting } from "@/lib/tiers";
 import { buildHarvestPins, HARVEST_MONTHS, HARVEST_SHEET_GID, HARVEST_SHEET_ID, parseHarvestCSV } from "@/lib/harvest-calendar";
+import { ALSINTAN_SHEET_GID, ALSINTAN_SHEET_ID, parseAlsintanCSV } from "@/lib/alsintan";
 import { SummaryDrawer } from "@/components/SummaryDrawer";
 import { RegionControls } from "@/components/RegionControls";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,7 @@ function Index() {
   const [chartOpen, setChartOpen] = useState(false);
   const [harvestEnabled, setHarvestEnabled] = useState(false);
   const [harvestMonth, setHarvestMonth] = useState(1);
+  const [alsintanEnabled, setAlsintanEnabled] = useState(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -107,6 +109,18 @@ function Index() {
       return parseHarvestCSV(await res.text());
     },
     refetchInterval: 60_000,
+  });
+
+  const alsintan = useQuery({
+    queryKey: ["alsintan", ALSINTAN_SHEET_ID, ALSINTAN_SHEET_GID],
+    enabled: alsintanEnabled,
+    queryFn: async () => {
+      const res = await fetch(`/api/public/sheet?id=${ALSINTAN_SHEET_ID}&gid=${ALSINTAN_SHEET_GID}`);
+      if (!res.ok) throw new Error(await res.text());
+      return parseAlsintanCSV(await res.text());
+    },
+    staleTime: 30_000,
+    refetchInterval: alsintanEnabled ? 60_000 : false,
   });
 
   const rows = sheet.data ?? [];
@@ -310,6 +324,22 @@ function Index() {
             {harvestEnabled && harvestBoundary.isLoading && <div role="status" className="mt-1 pl-6 text-[11px] text-muted-foreground">Menyiapkan titik kecamatan…</div>}
             {harvestEnabled && harvestBoundary.error && <div role="alert" className="mt-1 pl-6 text-[11px] text-destructive">Peta batas administrasi tidak dapat dibaca untuk menentukan lokasi penanda.</div>}
           </section>
+          <section aria-label="ALSINTAN" className="mb-2 rounded-md border border-border bg-card px-2 py-1.5 shadow-sm">
+            <div className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Alsintan</div>
+                <div className="truncate text-[13px] font-medium">Sebaran Bantuan Alsintan</div>
+              </div>
+              <button type="button" aria-label="Muat ulang data ALSINTAN" title="Muat ulang data" onClick={() => alsintan.refetch()} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-primary">
+                <RefreshCw className={`h-3.5 w-3.5 ${alsintan.isFetching ? "animate-spin" : ""}`} />
+              </button>
+              <Switch checked={alsintanEnabled} onCheckedChange={setAlsintanEnabled} aria-label="Tampilkan sebaran ALSINTAN" />
+            </div>
+            {alsintanEnabled && alsintan.isLoading && <div role="status" className="mt-1 flex items-center gap-1.5 pl-6 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Membaca tab ALSINTAN…</div>}
+            {alsintanEnabled && alsintan.error && <div role="alert" className="mt-1 pl-6 text-[11px] text-destructive">Tab ALSINTAN tidak dapat dibaca. Pastikan Google Sheet dapat dibuka dengan tautan.</div>}
+            {alsintanEnabled && alsintan.data && <div className="mt-1 pl-6 text-[11px] text-muted-foreground">{alsintan.data.length} titik berkoordinat di wilayah Magelang</div>}
+          </section>
           <DndContext sensors={sensors} collisionDetection={sameKindCollision} onDragEnd={onDragEnd}>
           <SortableContext items={groups.map(([kat]) => `kat:${kat}`)} strategy={verticalListSortingStrategy}>
           {groups.map(([kat, items]) => {
@@ -457,7 +487,7 @@ function Index() {
       <main className="relative min-w-0 flex-1">
         <ClientOnly fallback={<div className="grid h-full place-items-center bg-muted"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
           <Suspense fallback={<div className="grid h-full place-items-center bg-muted"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
-            <GisMap layers={mapLayers} focus={focus} regionZoomRequest={regionZoomRequest} satellite={satellite} regionKey={`${effectiveRegion.kecamatan}|${effectiveRegion.desa}`} regionBounds={regionBounds} pies={mapPies} harvestPins={harvestEnabled ? harvestPins : []} filter={effectiveRegion} onDistrictPick={(kecamatan) => changeRegion({ kecamatan, desa: "" })} pin={pin} onPinClear={clearSearch} />
+            <GisMap layers={mapLayers} focus={focus} regionZoomRequest={regionZoomRequest} satellite={satellite} regionKey={`${effectiveRegion.kecamatan}|${effectiveRegion.desa}`} regionBounds={regionBounds} pies={mapPies} harvestPins={harvestEnabled ? harvestPins : []} alsintanPoints={alsintanEnabled ? alsintan.data ?? [] : []} filter={effectiveRegion} onDistrictPick={(kecamatan) => changeRegion({ kecamatan, desa: "" })} pin={pin} onPinClear={clearSearch} />
           </Suspense>
         </ClientOnly>
 

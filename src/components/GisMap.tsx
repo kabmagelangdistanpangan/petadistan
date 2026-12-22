@@ -11,6 +11,7 @@ import { layerPaintColors } from "@/lib/layer-colors";
 import { tierExpression } from "@/lib/tiers";
 import { FERTILIZERS, formatKg, pieGradient, pieDiameter, pieClickDistrict, type PieGroup } from "@/lib/fertilizer";
 import { HARVEST_MONTHS, fruitIconSvg, monthRangeLabel, type HarvestPin } from "@/lib/harvest-calendar";
+import type { AlsintanRecord } from "@/lib/alsintan";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -21,8 +22,8 @@ const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
 export default function GisMap({
-   layers, focus, regionZoomRequest, satellite, regionKey, regionBounds, pies = [], harvestPins = [], filter, onDistrictPick, pin = null, onPinClear,
-}: { pin?: [number, number] | null; onPinClear?: () => void; layers: MapLayer[]; focus: { id: string; n: number } | null; regionZoomRequest: number; satellite: false | "google" | "esri"; regionKey: string; regionBounds: [number, number, number, number] | null; pies?: MapPies; harvestPins?: HarvestPin[]; filter: RegionFilter; onDistrictPick: (name: string) => void }) {
+   layers, focus, regionZoomRequest, satellite, regionKey, regionBounds, pies = [], harvestPins = [], alsintanPoints = [], filter, onDistrictPick, pin = null, onPinClear,
+}: { pin?: [number, number] | null; onPinClear?: () => void; layers: MapLayer[]; focus: { id: string; n: number } | null; regionZoomRequest: number; satellite: false | "google" | "esri"; regionKey: string; regionBounds: [number, number, number, number] | null; pies?: MapPies; harvestPins?: HarvestPin[]; alsintanPoints?: AlsintanRecord[]; filter: RegionFilter; onDistrictPick: (name: string) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const readyRef = useRef(false);
@@ -30,6 +31,7 @@ export default function GisMap({
   const sourceData = useRef(new Map<string, any>());
   const markers = useRef<maplibregl.Marker[]>([]);
   const harvestMarkers = useRef<maplibregl.Marker[]>([]);
+  const alsintanMarkers = useRef<maplibregl.Marker[]>([]);
   const piePopup = useRef<maplibregl.Popup | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [locationError, setLocationError] = useState(false);
@@ -110,6 +112,34 @@ export default function GisMap({
     }
     return () => { harvestMarkers.current.forEach((marker) => marker.remove()); harvestMarkers.current = []; };
   }, [harvestPins, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    alsintanMarkers.current.forEach((marker) => marker.remove());
+    alsintanMarkers.current = [];
+    for (const point of alsintanPoints) {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "gis-alsintan-marker";
+      node.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="7" cy="17" r="3.2"/><circle cx="18" cy="17" r="2.2"/><path d="M4 16h2l2-6h6l3 4h3v3h-1m-15-1h1m8-6 1-3h3l2 5M8 11l-2-2h3"/></svg>';
+      const markerLabel = `Alsintan ${point.type || "—"}: ${point.group || "—"}, ${point.village || "—"}, ${point.district || "—"}, ${point.year || "—"}`;
+      node.title = markerLabel;
+      node.setAttribute("aria-label", markerLabel);
+      const rows = [
+        ["Tahun bantuan", point.year],
+        ["Jenis bantuan", point.type],
+        ["Desa", point.village],
+        ["Kecamatan", point.district],
+        ["Poktan/Gapoktan/UPJA", point.group],
+      ].map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value || "—")}</td></tr>`).join("");
+      const popup = new maplibregl.Popup({ offset: 20, maxWidth: "320px", className: "gis-popup" })
+        .setHTML(`<div class="gis-pop"><div class="gis-pop-head"><span></span>Rincian Bantuan Alsintan</div><div class="gis-pop-tbl"><table>${rows}</table></div></div>`);
+      alsintanMarkers.current.push(new maplibregl.Marker({ element: node, anchor: "bottom" })
+        .setLngLat([point.longitude, point.latitude]).setPopup(popup).addTo(map));
+    }
+    return () => { alsintanMarkers.current.forEach((marker) => marker.remove()); alsintanMarkers.current = []; };
+  }, [alsintanPoints, mapReady]);
 
 
   const sync = () => {
@@ -269,7 +299,7 @@ export default function GisMap({
       sync();
     });
     map.on("click", (e) => {
-      if ((e.originalEvent.target as HTMLElement | null)?.closest?.(".gis-pie, .gis-harvest-marker")) return;
+      if ((e.originalEvent.target as HTMLElement | null)?.closest?.(".gis-pie, .gis-harvest-marker, .gis-alsintan-marker")) return;
       const ids = [...added.current].flatMap((id) => [`lyr-${id}-pt`, `lyr-${id}-line`, `lyr-${id}-fill`]);
       const f = map.queryRenderedFeatures(e.point, { layers: ids })[0];
       if (!f) return;
