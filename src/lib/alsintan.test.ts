@@ -22,11 +22,11 @@ describe("ALSINTAN sheet parsing", () => {
   });
 
   it("discovers distinct types from the sheet and filters by type, Kecamatan, and Desa", () => {
-    const csv = "KECAMATAN,DESA,JENIS BANTUAN,X,Y\n"
-      + "Dukun,Sewukan,Pompa Air,110.3,-7.5\n"
-      + "Dukun,Sewukan,Traktor Roda 2,110.31,-7.51\n"
-      + "Dukun,Banyudono,Pompa Air,110.32,-7.52\n"
-      + "Salam,Sewukan,Hand Sprayer,110.33,-7.53";
+    const csv = "TAHUN ANGGARAN,NAMA POKTAN,KECAMATAN,DESA,JENIS BANTUAN,X,Y\n"
+      + "2024,Tani Maju,Dukun,Sewukan,Pompa Air,110.3,-7.5\n"
+      + "2024,Tani Maju,Dukun,Sewukan,Traktor Roda 2,110.31,-7.51\n"
+      + "2024,Tani Makmur,Dukun,Banyudono,Pompa Air,110.32,-7.52\n"
+      + "2024,Tani Jaya,Salam,Sewukan,Hand Sprayer,110.33,-7.53";
     const records = parseAlsintanCSV(csv);
 
     expect(alsintanTypes(records)).toEqual(["Hand Sprayer", "Pompa Air", "Traktor Roda 2"]);
