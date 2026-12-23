@@ -6,7 +6,7 @@ import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
   Search, Settings, RefreshCw, Satellite, Map as MapIcon, Loader2, AlertCircle, ChevronDown, X, Eye, EyeOff, RotateCcw, BarChart3, PanelLeftClose, PanelLeftOpen, MapPin,
-  Crosshair, CalendarDays,
+  Crosshair, CalendarDays, ListFilter,
 } from "lucide-react";
 import { DEFAULT_SHEET, downloadGeoJSON, isBoundaryLayer, parseSheetUrl, rowsFromCSV, type MapRow } from "@/lib/gis";
 import { resolveLayerColor } from "@/lib/layer-colors";
@@ -14,11 +14,13 @@ import { regionalView, regionOptions, mergeRegionBounds, formatSummaryNumber, re
 import { FERTILIZERS, fertilizerGroups, isFertilizerLayer, primaryFertilizerPies } from "@/lib/fertilizer";
 import { tierColors, tierFields, type TierSetting } from "@/lib/tiers";
 import { buildHarvestPins, HARVEST_MONTHS, HARVEST_SHEET_GID, HARVEST_SHEET_ID, parseHarvestCSV } from "@/lib/harvest-calendar";
-import { ALSINTAN_SHEET_GID, ALSINTAN_SHEET_ID, parseAlsintanCSV } from "@/lib/alsintan";
+import { alsintanRegionGeoJSON, alsintanTypes, filterAlsintanRecords, ALSINTAN_SHEET_GID, ALSINTAN_SHEET_ID, parseAlsintanCSV } from "@/lib/alsintan";
 import { SummaryDrawer } from "@/components/SummaryDrawer";
 import { RegionControls } from "@/components/RegionControls";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { MapLayer } from "@/components/GisMap";
 import { SortableLayer, SortableCategory } from "@/components/SortableLayer";
 import { dragCategoryOrder, dragLayerOrder, groupByCategory, mapStackOrder, reconcileLayerOrder, sheetSidebarOrder } from "@/lib/layer-order";
@@ -83,6 +85,7 @@ function Index() {
   const [harvestEnabled, setHarvestEnabled] = useState(false);
   const [harvestMonth, setHarvestMonth] = useState(1);
   const [alsintanEnabled, setAlsintanEnabled] = useState(false);
+  const [hiddenAlsintanTypes, setHiddenAlsintanTypes] = useState<string[]>([]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -215,7 +218,8 @@ function Index() {
     const a = active[r.id];
     return a?.status === "ready" ? [a.data] : [];
   }), [orderedRows, active]);
-  const regionChoices = useMemo(() => regionOptions(checkedData, region.kecamatan), [checkedData, region.kecamatan]);
+  const alsintanRegionData = useMemo(() => alsintan.data?.length ? [alsintanRegionGeoJSON(alsintan.data)] : [], [alsintan.data]);
+  const regionChoices = useMemo(() => regionOptions([...checkedData, ...alsintanRegionData], region.kecamatan), [checkedData, alsintanRegionData, region.kecamatan]);
   const effectiveRegion = useMemo(() => {
     if (!regionChoices.kecamatan.includes(region.kecamatan)) return { kecamatan: "", desa: "" };
     return { kecamatan: region.kecamatan, desa: regionChoices.desa.includes(region.desa) ? region.desa : "" };
@@ -223,6 +227,11 @@ function Index() {
   useEffect(() => {
     if (region.kecamatan !== effectiveRegion.kecamatan || region.desa !== effectiveRegion.desa) setRegion(effectiveRegion);
   }, [region, effectiveRegion]);
+  const alsintanTypeOptions = useMemo(() => alsintanTypes(alsintan.data ?? []), [alsintan.data]);
+  const visibleAlsintanPoints = useMemo(
+    () => filterAlsintanRecords(alsintan.data ?? [], effectiveRegion, hiddenAlsintanTypes),
+    [alsintan.data, effectiveRegion, hiddenAlsintanTypes],
+  );
   const regionalViews = useMemo(() => Object.fromEntries(orderedRows.flatMap((r) => {
     const a = active[r.id];
     return a?.status === "ready" ? [[r.id, regionalView(a.data, effectiveRegion, tierInfoFor(r.id, a.data)?.field)]] : [];
@@ -246,10 +255,10 @@ function Index() {
     return a?.status === "ready" && v && !isFertilizerLayer(r.kategori, r.nama) ? [{ id: r.id, nama: r.nama, color: colorFor(r), count: v.count, summary: v.summary, chart: regionBars(a.data, effectiveRegion) }] : [];
   }), [orderedRows, active, regionalViews, manualColors, effectiveRegion]);
   const pickRegion = (name: string) => changeRegion(effectiveRegion.kecamatan ? { ...effectiveRegion, desa: name } : { kecamatan: name, desa: "" });
-  const regionBounds = useMemo(() => mergeRegionBounds(orderedRows.flatMap((r) => {
+  const regionBounds = useMemo(() => mergeRegionBounds([...orderedRows.flatMap((r) => {
     const a = active[r.id];
     return a?.status === "ready" && !a.hidden ? [regionalViews[r.id]?.bounds ?? null] : [];
-  })), [orderedRows, active, regionalViews]);
+  }), ...(alsintanEnabled && visibleAlsintanPoints.length ? [bbox(alsintanRegionGeoJSON(visibleAlsintanPoints))] : [])]), [orderedRows, active, regionalViews, alsintanEnabled, visibleAlsintanPoints]);
   const regionScope = effectiveRegion.desa || effectiveRegion.kecamatan || "Se-Kabupaten";
   const changeRegion = (next: RegionFilter) => {
     setRegion(next);
@@ -338,7 +347,34 @@ function Index() {
             </div>
             {alsintanEnabled && alsintan.isLoading && <div role="status" className="mt-1 flex items-center gap-1.5 pl-6 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Membaca tab ALSINTAN…</div>}
             {alsintanEnabled && alsintan.error && <div role="alert" className="mt-1 pl-6 text-[11px] text-destructive">Tab ALSINTAN tidak dapat dibaca. Pastikan Google Sheet dapat dibuka dengan tautan.</div>}
-            {alsintanEnabled && alsintan.data && <div className="mt-1 pl-6 text-[11px] text-muted-foreground">{alsintan.data.length} titik berkoordinat di wilayah Magelang</div>}
+            {alsintanEnabled && alsintan.data && <div className="mt-1 flex items-center justify-between gap-2 pl-6">
+              <span className="text-[11px] text-muted-foreground">{visibleAlsintanPoints.length} dari {alsintan.data.length} titik tampil</span>
+              {alsintanTypeOptions.length > 0 && <Popover>
+                <PopoverTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" aria-label="Filter jenis ALSINTAN" className="h-7 gap-1 px-2 text-[11px]">
+                    <ListFilter className="h-3 w-3" />
+                    {hiddenAlsintanTypes.length === 0 ? "Semua jenis" : `${alsintanTypeOptions.filter((type) => !hiddenAlsintanTypes.some((hidden) => hidden.localeCompare(type, "id", { sensitivity: "accent" }) === 0)).length} jenis dipilih`}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-60 p-2">
+                  <div className="mb-1 flex items-center justify-between gap-2 px-1">
+                    <span className="text-xs font-semibold">Jenis bantuan</span>
+                    {hiddenAlsintanTypes.length > 0 && <button type="button" onClick={() => setHiddenAlsintanTypes([])} className="text-[11px] font-medium text-primary hover:underline">Pilih semua</button>}
+                  </div>
+                  <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                    {alsintanTypeOptions.map((type) => {
+                      const checked = !hiddenAlsintanTypes.some((hidden) => hidden.localeCompare(type, "id", { sensitivity: "accent" }) === 0);
+                      return <label key={type} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1.5 text-xs hover:bg-accent">
+                        <Checkbox checked={checked} aria-label={type} onCheckedChange={(value) => setHiddenAlsintanTypes((current) => value
+                          ? current.filter((hidden) => hidden.localeCompare(type, "id", { sensitivity: "accent" }) !== 0)
+                          : current.some((hidden) => hidden.localeCompare(type, "id", { sensitivity: "accent" }) === 0) ? current : [...current, type])} />
+                        <span className="min-w-0 flex-1 truncate">{type}</span>
+                      </label>;
+                    })}
+                  </div>
+                </PopoverContent>
+              </Popover>}
+            </div>}
           </section>
           <DndContext sensors={sensors} collisionDetection={sameKindCollision} onDragEnd={onDragEnd}>
           <SortableContext items={groups.map(([kat]) => `kat:${kat}`)} strategy={verticalListSortingStrategy}>
@@ -487,7 +523,7 @@ function Index() {
       <main className="relative min-w-0 flex-1">
         <ClientOnly fallback={<div className="grid h-full place-items-center bg-muted"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
           <Suspense fallback={<div className="grid h-full place-items-center bg-muted"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
-            <GisMap layers={mapLayers} focus={focus} regionZoomRequest={regionZoomRequest} satellite={satellite} regionKey={`${effectiveRegion.kecamatan}|${effectiveRegion.desa}`} regionBounds={regionBounds} pies={mapPies} harvestPins={harvestEnabled ? harvestPins : []} alsintanPoints={alsintanEnabled ? alsintan.data ?? [] : []} filter={effectiveRegion} onDistrictPick={(kecamatan) => changeRegion({ kecamatan, desa: "" })} pin={pin} onPinClear={clearSearch} />
+            <GisMap layers={mapLayers} focus={focus} regionZoomRequest={regionZoomRequest} satellite={satellite} regionKey={`${effectiveRegion.kecamatan}|${effectiveRegion.desa}`} regionBounds={regionBounds} pies={mapPies} harvestPins={harvestEnabled ? harvestPins : []} alsintanPoints={alsintanEnabled ? visibleAlsintanPoints : []} filter={effectiveRegion} onDistrictPick={(kecamatan) => changeRegion({ kecamatan, desa: "" })} pin={pin} onPinClear={clearSearch} />
           </Suspense>
         </ClientOnly>
 

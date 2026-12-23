@@ -1,4 +1,5 @@
 import { parseCSV } from "./gis";
+import type { RegionFilter } from "./region-filter";
 
 export const ALSINTAN_SHEET_ID = "1bwY_CkNt4DSdfZJWI4c69uuX6WVyHgm1cwKXPMMy1TU";
 export const ALSINTAN_SHEET_GID = "803983160";
@@ -12,6 +13,39 @@ export type AlsintanRecord = {
   longitude: number;
   latitude: number;
 };
+
+const normalizeValue = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id");
+const typeLabel = (value: string) => value.trim() || "Tidak diketahui";
+
+export function alsintanTypes(records: AlsintanRecord[]): string[] {
+  const types = new Map<string, string>();
+  for (const record of records) {
+    const label = typeLabel(record.type);
+    const key = normalizeValue(label);
+    if (!types.has(key)) types.set(key, label);
+  }
+  return [...types.values()].sort((a, b) => a.localeCompare(b, "id"));
+}
+
+export function filterAlsintanRecords(records: AlsintanRecord[], filter: RegionFilter, hiddenTypes: string[] = []): AlsintanRecord[] {
+  const hidden = new Set(hiddenTypes.map(normalizeValue));
+  return records.filter((record) =>
+    (!filter.kecamatan || normalizeValue(record.district) === normalizeValue(filter.kecamatan))
+    && (!filter.desa || normalizeValue(record.village) === normalizeValue(filter.desa))
+    && !hidden.has(normalizeValue(typeLabel(record.type))),
+  );
+}
+
+export function alsintanRegionGeoJSON(records: AlsintanRecord[]) {
+  return {
+    type: "FeatureCollection",
+    features: records.map((record) => ({
+      type: "Feature",
+      properties: { KECAMATAN: record.district, DESA: record.village },
+      geometry: { type: "Point", coordinates: [record.longitude, record.latitude] },
+    })),
+  };
+}
 
 const headerKey = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 

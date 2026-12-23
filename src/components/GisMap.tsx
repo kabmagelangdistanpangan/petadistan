@@ -122,7 +122,6 @@ export default function GisMap({
       const node = document.createElement("button");
       node.type = "button";
       node.className = "gis-alsintan-marker";
-      node.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="7" cy="17" r="3.2"/><circle cx="18" cy="17" r="2.2"/><path d="M4 16h2l2-6h6l3 4h3v3h-1m-15-1h1m8-6 1-3h3l2 5M8 11l-2-2h3"/></svg>';
       const markerLabel = `Alsintan ${point.type || "—"}: ${point.group || "—"}, ${point.village || "—"}, ${point.district || "—"}, ${point.year || "—"}`;
       node.title = markerLabel;
       node.setAttribute("aria-label", markerLabel);
@@ -135,7 +134,7 @@ export default function GisMap({
       ].map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value || "—")}</td></tr>`).join("");
       const popup = new maplibregl.Popup({ offset: 20, maxWidth: "320px", className: "gis-popup" })
         .setHTML(`<div class="gis-pop"><div class="gis-pop-head"><span></span>Rincian Bantuan Alsintan</div><div class="gis-pop-tbl"><table>${rows}</table></div></div>`);
-      alsintanMarkers.current.push(new maplibregl.Marker({ element: node, anchor: "bottom" })
+      alsintanMarkers.current.push(new maplibregl.Marker({ element: node, anchor: "center" })
         .setLngLat([point.longitude, point.latitude]).setPopup(popup).addTo(map));
     }
     return () => { alsintanMarkers.current.forEach((marker) => marker.remove()); alsintanMarkers.current = []; };
